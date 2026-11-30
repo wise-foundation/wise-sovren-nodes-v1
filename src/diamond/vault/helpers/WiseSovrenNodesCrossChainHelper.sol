@@ -40,7 +40,9 @@ import {CohortWeeks} from "../../shared/pending/CohortWeeks.sol";
  * therefore invariant under bridging on both ends, the mesh-wide cap
  * sum is conserved by user flows, and the receive-path mint can never
  * exceed the cap — `ccipReceive` has no economic revert path at all
- * (only router, peer, replay and zero-amount guards).
+ * (only router, peer, replay and zero-amount guards), with one
+ * exception: an arrival that carries a valid book into a disarm span
+ * reverts `CohortSyncDisabled` and is delivered again after the re-arm.
  *
  * Registering a peer is timelocked behind `CROSS_CHAIN_PEER_CHANGE_DELAY`,
  * gated on `initialized` like the selector routing: instant while the
@@ -65,6 +67,16 @@ import {CohortWeeks} from "../../shared/pending/CohortWeeks.sol";
  * `_crossChainScaleFactors` (numerator/denominator form, floors per
  * component so the destination can never be told more than the
  * scaled burn).
+ *
+ * Inside a disarm span (a recorder switched off after it was armed)
+ * the bridge out reverts `CohortSyncDisabled`: the disarmed recorder
+ * could neither sync the sender nor capture a carry, so the burned
+ * stake would stay in its referrer's book. A bridge arrival that
+ * carries a valid book reverts `CohortSyncDisabled` in the span as
+ * well: the disarmed recorder could not land the book, which the source
+ * has already taken out of its referrer's book. The message is not
+ * marked processed, so the router can deliver it again once the
+ * recorder is armed. An arrival without a book mints as before.
  */
 abstract contract WiseSovrenNodesCrossChainHelper is WiseSovrenNodesMoveHelper {
 
@@ -234,6 +246,12 @@ abstract contract WiseSovrenNodesCrossChainHelper is WiseSovrenNodesMoveHelper {
             bytes32 messageId
         )
     {
+        require(
+            cohortSyncEnabled == true
+                || cohortDisarmedAt == 0,
+            CohortSyncDisabled()
+        );
+
         require(
             _amount > 0,
             InvalidValue()
@@ -423,6 +441,16 @@ abstract contract WiseSovrenNodesCrossChainHelper is WiseSovrenNodesMoveHelper {
         require(
             amount > 0,
             InvalidValue()
+        );
+
+        require(
+            cohortSyncEnabled == true
+                || cohortDisarmedAt == 0
+                || CohortWeeks._bridgeCarryValid(
+                    referralData,
+                    amount
+                ) == false,
+            CohortSyncDisabled()
         );
 
         _assignInterest(

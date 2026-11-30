@@ -218,4 +218,6 @@ abstract contract WiseSovrenNodesDiamondErrors {
     error FlushCadenceActive();
 
     error FlushBookNotAdvanced();
+
+    error CohortDisarmOutOfGas();
 }
