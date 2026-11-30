@@ -375,4 +375,28 @@ abstract contract DiamondTestHarness is Test {
             hex"00"
         );
     }
+
+    /**
+     * @dev Moves shares between two holders without running the
+     * transfer hook (a master burn and mint), a way a stake can
+     * still leave a holder unseen while the recorder is disarmed.
+     */
+    function _moveUnseen(
+        WiseSovrenNodesDiamond _vault,
+        address _from,
+        address _to,
+        uint256 _amount
+    )
+        internal
+    {
+        AdminFacet(address(_vault)).burnSupply(
+            _from,
+            _amount
+        );
+
+        AdminFacet(address(_vault)).mintSupply(
+            _to,
+            _amount
+        );
+    }
 }

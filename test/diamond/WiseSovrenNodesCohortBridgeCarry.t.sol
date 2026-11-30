@@ -6864,4 +6864,128 @@ contract WiseSovrenNodesCohortBridgeCarryTest is DiamondTestHarness {
             0
         );
     }
+
+    function _bookArrival()
+        internal
+        returns (Client.Any2EVMMessage memory)
+    {
+        _armBoth();
+
+        _depositWithReferralOn(
+            vaultA,
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        router.setRelayEnabled(
+            false
+        );
+
+        _bridgeAs(
+            user1,
+            vaultA,
+            SELECTOR_B,
+            BRIDGE_AMOUNT
+        );
+
+        return Client.Any2EVMMessage({
+            messageId: bytes32(uint256(0xD15A)),
+            sourceChainSelector: SELECTOR_A,
+            sender: abi.encode(address(vaultA)),
+            data: router.lastData(),
+            destTokenAmounts: new Client.EVMTokenAmount[](0)
+        });
+    }
+
+    function test_RevertWhen_ccipReceive_withBook_insideDisarmSpan()
+        public
+    {
+        Client.Any2EVMMessage memory message = _bookArrival();
+
+        AdminFacet(address(vaultB)).setCohortSyncEnabled(
+            false
+        );
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            address(router)
+        );
+
+        BridgeFacet(address(vaultB)).ccipReceive(
+            message
+        );
+
+        assertEq(
+            vaultB.balanceOf(
+                user1
+            ),
+            0
+        );
+    }
+
+    function test_ccipReceive_withBook_refusedInSpan_landsAfterRearm()
+        public
+    {
+        Client.Any2EVMMessage memory message = _bookArrival();
+
+        AdminFacet(address(vaultB)).setCohortSyncEnabled(
+            false
+        );
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            address(router)
+        );
+
+        BridgeFacet(address(vaultB)).ccipReceive(
+            message
+        );
+
+        AdminFacet(address(vaultB)).setCohortSyncEnabled(
+            true
+        );
+
+        vm.prank(
+            address(router)
+        );
+
+        BridgeFacet(address(vaultB)).ccipReceive(
+            message
+        );
+
+        assertEq(
+            vaultB.balanceOf(
+                user1
+            ),
+            BRIDGE_AMOUNT
+        );
+
+        assertEq(
+            _recorderOf(
+                vaultB
+            ).getAttributedContribution(
+                user1
+            ),
+            BRIDGE_AMOUNT
+        );
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.MessageAlreadyProcessed.selector
+        );
+
+        vm.prank(
+            address(router)
+        );
+
+        BridgeFacet(address(vaultB)).ccipReceive(
+            message
+        );
+    }
 }

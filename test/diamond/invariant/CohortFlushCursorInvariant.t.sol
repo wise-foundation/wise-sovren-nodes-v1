@@ -410,6 +410,27 @@ contract CohortFlushCursorHandler is Test {
             held
         );
 
+        if (recorder.getCohortSyncEnabled() == false) {
+
+            vm.startPrank(
+                master
+            );
+
+            AdminFacet(address(diamond)).burnSupply(
+                referee,
+                amount
+            );
+
+            AdminFacet(address(diamond)).mintSupply(
+                outsider,
+                amount
+            );
+
+            vm.stopPrank();
+
+            return;
+        }
+
         vm.prank(
             referee
         );

@@ -9,6 +9,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Client} from "@chainlink/contracts-ccip/contracts/libraries/Client.sol";
 
 import {WiseSovrenNodesDiamond} from "../../src/diamond/vault/WiseSovrenNodesDiamond.sol";
+import {WiseSovrenNodesDiamondErrors} from "../../src/diamond/vault/WiseSovrenNodesDiamondErrors.sol";
 import {AdminFacet} from "../../src/diamond/vault/facets/AdminFacet.sol";
 import {UserFacet} from "../../src/diamond/vault/facets/UserFacet.sol";
 import {MoveFacet} from "../../src/diamond/vault/facets/MoveFacet.sol";
@@ -18,6 +19,7 @@ import {QueueFulfillFacet} from "../../src/diamond/vault/facets/QueueFulfillFace
 import {ReferralFacet} from "../../src/diamond/vault/facets/pending/ReferralFacet.sol";
 import {Permit2ReferralFacet} from "../../src/diamond/vault/facets/pending/Permit2ReferralFacet.sol";
 import {CohortHookFacet} from "../../src/diamond/vault/facets/pending/CohortHookFacet.sol";
+import {GraceFreezeHookFacet} from "../../src/diamond/vault/facets/GraceFreezeHookFacet.sol";
 import {CohortMoveHookFacet} from "../../src/diamond/vault/facets/pending/CohortMoveHookFacet.sol";
 import {CohortRecorderFacet} from "../../src/diamond/vault/facets/pending/CohortRecorderFacet.sol";
 import {IPermit2} from "../../src/diamond/vault/interfaces/IPermit2.sol";
@@ -2909,6 +2911,867 @@ contract WiseSovrenNodesCohortMoveBridgeQueueTest is DiamondTestHarness {
                 outsider
             ),
             DEPOSIT - 50 * 1e6
+        );
+    }
+
+    // ---- a disarm span blocks every share move that leaves a holder ----
+
+    function _disarm()
+        internal
+    {
+        AdminFacet(address(diamond)).setCohortSyncEnabled(
+            false
+        );
+    }
+
+    function test_RevertWhen_transfer_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            user1
+        );
+
+        diamond.transfer(
+            outsider,
+            1_000 * 1e6
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                user1
+            ),
+            DEPOSIT
+        );
+    }
+
+    function test_RevertWhen_transferFrom_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.prank(
+            user1
+        );
+
+        diamond.approve(
+            outsider,
+            1_000 * 1e6
+        );
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            outsider
+        );
+
+        diamond.transferFrom(
+            user1,
+            outsider,
+            1_000 * 1e6
+        );
+    }
+
+    function test_RevertWhen_transfer_untrackedSenderInsideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositAs(
+            outsider,
+            DEPOSIT
+        );
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            outsider
+        );
+
+        diamond.transfer(
+            buyer,
+            1_000 * 1e6
+        );
+    }
+
+    function test_RevertWhen_joinQue_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            user1
+        );
+
+        QueueJoinLeaveFacet(address(diamond)).joinQue(
+            2_000 * 1e6,
+            0
+        );
+    }
+
+    function test_leaveQue_insideDisarmSpan_returnsEscrow()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.prank(
+            user1
+        );
+
+        (
+            ,
+            uint256 queId
+        ) = QueueJoinLeaveFacet(address(diamond)).joinQue(
+            2_000 * 1e6,
+            0
+        );
+
+        _disarm();
+
+        vm.prank(
+            user1
+        );
+
+        QueueJoinLeaveFacet(address(diamond)).leaveQue(
+            queId,
+            0
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                user1
+            ),
+            DEPOSIT
+        );
+
+        assertEq(
+            _recorder().getTrackedContribution(
+                user1
+            ),
+            3_000 * 1e6
+        );
+    }
+
+    function test_fulfillOrder_insideDisarmSpan_fills()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.prank(
+            user1
+        );
+
+        (
+            ,
+            uint256 queId
+        ) = QueueJoinLeaveFacet(address(diamond)).joinQue(
+            2_000 * 1e6,
+            0
+        );
+
+        _fundAndApprove(
+            buyer,
+            2_000 * 1e6
+        );
+
+        _disarm();
+
+        vm.prank(
+            buyer
+        );
+
+        QueueFulfillFacet(address(diamond)).fulfillOrder(
+            queId,
+            0
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                buyer
+            ),
+            2_000 * 1e6
+        );
+
+        assertEq(
+            _recorder().getTrackedContribution(
+                buyer
+            ),
+            0
+        );
+    }
+
+    function test_RevertWhen_moveBetweenVaults_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            user1
+        );
+
+        MoveFacet(address(diamond)).moveBetweenVaults(
+            address(peer),
+            2_000 * 1e6
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                user1
+            ),
+            DEPOSIT
+        );
+    }
+
+    function test_RevertWhen_bridgeToVault_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.deal(
+            user1,
+            1 ether
+        );
+
+        uint256 fee = router.FIXED_FEE();
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            user1
+        );
+
+        BridgeFacet(address(diamond)).bridgeToVault{value: fee}(
+            DEST_SELECTOR,
+            2_000 * 1e6
+        );
+    }
+
+    function test_RevertWhen_bridgeToVaultWithReferral_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.deal(
+            user1,
+            1 ether
+        );
+
+        uint256 fee = router.FIXED_FEE();
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            user1
+        );
+
+        BridgeFacet(address(diamond)).bridgeToVaultWithReferral{value: fee}(
+            DEST_SELECTOR,
+            2_000 * 1e6,
+            abi.encode(
+                refA
+            )
+        );
+    }
+
+    function test_moveAndBridge_neverArmedVault_stayFree()
+        public
+    {
+        _depositAs(
+            user1,
+            DEPOSIT
+        );
+
+        vm.deal(
+            user1,
+            1 ether
+        );
+
+        uint256 fee = router.FIXED_FEE();
+
+        vm.startPrank(
+            user1
+        );
+
+        MoveFacet(address(diamond)).moveBetweenVaults(
+            address(peer),
+            1_000 * 1e6
+        );
+
+        BridgeFacet(address(diamond)).bridgeToVault{value: fee}(
+            DEST_SELECTOR,
+            1_000 * 1e6
+        );
+
+        vm.stopPrank();
+
+        assertEq(
+            diamond.balanceOf(
+                user1
+            ),
+            3_000 * 1e6
+        );
+    }
+
+    function test_moveAndBridge_afterRearm_passAndDiscredit()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.deal(
+            user1,
+            1 ether
+        );
+
+        uint256 fee = router.FIXED_FEE();
+
+        _disarm();
+
+        vm.warp(
+            block.timestamp + 1 hours
+        );
+
+        _arm();
+
+        vm.startPrank(
+            user1
+        );
+
+        MoveFacet(address(diamond)).moveBetweenVaults(
+            address(peer),
+            1_000 * 1e6
+        );
+
+        BridgeFacet(address(diamond)).bridgeToVault{value: fee}(
+            DEST_SELECTOR,
+            1_000 * 1e6
+        );
+
+        vm.stopPrank();
+
+        assertEq(
+            _recorder().getTrackedContribution(
+                user1
+            ),
+            3_000 * 1e6
+        );
+
+        assertEq(
+            _recorder().getCohortScore(
+                refA
+            ),
+            3_000 * 1e6
+        );
+    }
+
+    function test_disarm_resolvesTheParkedSenderBeforeTheSpan()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.prank(
+            user1
+        );
+
+        (
+            ,
+            uint256 queId
+        ) = QueueJoinLeaveFacet(address(diamond)).joinQue(
+            2_000 * 1e6,
+            0
+        );
+
+        _transferAs(
+            user1,
+            outsider,
+            3_000 * 1e6
+        );
+
+        _disarm();
+
+        vm.prank(
+            user1
+        );
+
+        QueueJoinLeaveFacet(address(diamond)).leaveQue(
+            queId,
+            0
+        );
+
+        vm.warp(
+            block.timestamp + 1 hours
+        );
+
+        _arm();
+
+        vm.prank(
+            poker
+        );
+
+        _recorder().syncReferee(
+            user1
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                user1
+            ),
+            2_000 * 1e6
+        );
+
+        assertEq(
+            _recorder().getTrackedContribution(
+                user1
+            ),
+            0
+        );
+
+        assertEq(
+            _recorder().getCohortScore(
+                refA
+            ),
+            0
+        );
+    }
+
+    function test_disarm_hookWithoutTheSyncEntrypoint_stillDisarms()
+        public
+    {
+        _arm();
+
+        AdminFacet(address(diamond)).proposeTransferHookFacet(
+            address(new GraceFreezeHookFacet())
+        );
+
+        vm.warp(
+            block.timestamp + 3 days
+        );
+
+        AdminFacet(address(diamond)).executeTransferHookFacetChange();
+
+        _disarm();
+
+        assertEq(
+            _recorder().getCohortSyncEnabled(),
+            false
+        );
+    }
+
+    function test_disarm_noGasLimitSkipsTheResolve()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        vm.warp(
+            block.timestamp + 60 weeks
+        );
+
+        _transferAs(
+            user1,
+            outsider,
+            3_000 * 1e6
+        );
+
+        uint256 held = diamond.balanceOf(
+            user1
+        );
+
+        uint256 snapshot = vm.snapshotState();
+
+        uint256 guarded;
+        uint256 disarmed;
+
+        for (uint256 gasLimit = 100_000; gasLimit <= 8_000_000; gasLimit += 100_000) {
+
+            (
+                bool success,
+                bytes memory returnData
+            ) = address(diamond).call{gas: gasLimit}(
+                abi.encodeWithSelector(
+                    AdminFacet.setCohortSyncEnabled.selector,
+                    false
+                )
+            );
+
+            if (success == true) {
+
+                ++disarmed;
+
+                assertEq(
+                    _recorder().getTrackedContribution(
+                        user1
+                    ),
+                    held
+                );
+            }
+
+            if (bytes4(returnData) == WiseSovrenNodesDiamondErrors.CohortDisarmOutOfGas.selector) {
+                ++guarded;
+            }
+
+            vm.revertToState(
+                snapshot
+            );
+        }
+
+        assertGt(
+            guarded,
+            0
+        );
+
+        assertGt(
+            disarmed,
+            0
+        );
+    }
+
+    function test_transfer_neverArmedVault_staysFree()
+        public
+    {
+        _depositAs(
+            user1,
+            DEPOSIT
+        );
+
+        _transferAs(
+            user1,
+            outsider,
+            1_000 * 1e6
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                outsider
+            ),
+            1_000 * 1e6
+        );
+    }
+
+    function test_transfer_afterRearm_passesAndClamps()
+        public
+    {
+        _arm();
+
+        _depositWithReferralAs(
+            user1,
+            DEPOSIT,
+            refA
+        );
+
+        _disarm();
+
+        vm.warp(
+            block.timestamp + 1 hours
+        );
+
+        _arm();
+
+        _transferAs(
+            user1,
+            outsider,
+            1_000 * 1e6
+        );
+
+        vm.prank(
+            poker
+        );
+
+        _recorder().syncReferee(
+            user1
+        );
+
+        assertEq(
+            _recorder().getTrackedContribution(
+                user1
+            ),
+            4_000 * 1e6
+        );
+
+        assertEq(
+            _recorder().getCohortScore(
+                refA
+            ),
+            4_000 * 1e6
+        );
+    }
+
+    function _arrival(
+        uint256 _id,
+        address _user,
+        uint256 _amount
+    )
+        internal
+        pure
+        returns (Client.Any2EVMMessage memory)
+    {
+        return Client.Any2EVMMessage({
+            messageId: bytes32(_id),
+            sourceChainSelector: DEST_SELECTOR,
+            sender: abi.encode(CROSS_CHAIN_PEER),
+            data: abi.encode(_user, _amount),
+            destTokenAmounts: new Client.EVMTokenAmount[](0)
+        });
+    }
+
+    function test_ccipReceive_withoutBook_insideDisarmSpan_mints()
+        public
+    {
+        _arm();
+
+        _disarm();
+
+        vm.prank(
+            address(router)
+        );
+
+        BridgeFacet(address(diamond)).ccipReceive(
+            _arrival(
+                0xA1,
+                outsider,
+                2_000 * 1e6
+            )
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                outsider
+            ),
+            2_000 * 1e6
+        );
+    }
+
+    function test_ccipReceive_neverArmed_passes()
+        public
+    {
+        vm.prank(
+            address(router)
+        );
+
+        BridgeFacet(address(diamond)).ccipReceive(
+            _arrival(
+                0xA3,
+                outsider,
+                2_000 * 1e6
+            )
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                outsider
+            ),
+            2_000 * 1e6
+        );
+    }
+
+    function test_RevertWhen_mintFromPeer_insideDisarmSpan()
+        public
+    {
+        _arm();
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            address(peer)
+        );
+
+        MoveFacet(address(diamond)).mintFromPeer(
+            outsider,
+            2_000 * 1e6
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                outsider
+            ),
+            0
+        );
+    }
+
+    function test_mintFromPeer_refusedInSpan_passesAfterRearm()
+        public
+    {
+        _arm();
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.CohortSyncDisabled.selector
+        );
+
+        vm.prank(
+            address(peer)
+        );
+
+        MoveFacet(address(diamond)).mintFromPeer(
+            outsider,
+            2_000 * 1e6
+        );
+
+        vm.warp(
+            block.timestamp + 1 hours
+        );
+
+        _arm();
+
+        vm.prank(
+            address(peer)
+        );
+
+        MoveFacet(address(diamond)).mintFromPeer(
+            outsider,
+            2_000 * 1e6
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                outsider
+            ),
+            2_000 * 1e6
+        );
+    }
+
+    function test_mintFromPeer_neverArmed_passes()
+        public
+    {
+        vm.prank(
+            address(peer)
+        );
+
+        MoveFacet(address(diamond)).mintFromPeer(
+            outsider,
+            2_000 * 1e6
+        );
+
+        assertEq(
+            diamond.balanceOf(
+                outsider
+            ),
+            2_000 * 1e6
+        );
+    }
+
+    function test_RevertWhen_mintFromPeer_insideDisarmSpan_notPeer()
+        public
+    {
+        _arm();
+
+        _disarm();
+
+        vm.expectRevert(
+            WiseSovrenNodesDiamondErrors.NotPeerVault.selector
+        );
+
+        vm.prank(
+            outsider
+        );
+
+        MoveFacet(address(diamond)).mintFromPeer(
+            outsider,
+            2_000 * 1e6
         );
     }
 }

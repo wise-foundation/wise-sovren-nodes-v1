@@ -2067,7 +2067,7 @@ contract WiseSovrenNodesCohortDisarmTest is DiamondTestHarness {
             BASE_TIME + 2 weeks + 2 days
         );
 
-        _transferOn(
+        _moveUnseen(
             vaultA,
             user1,
             sink,
@@ -2211,7 +2211,7 @@ contract WiseSovrenNodesCohortDisarmTest is DiamondTestHarness {
             BASE_TIME + 1 weeks + 1 days
         );
 
-        _transferOn(
+        _moveUnseen(
             vaultA,
             user1,
             sink,
@@ -2604,7 +2604,7 @@ contract WiseSovrenNodesCohortDisarmTest is DiamondTestHarness {
             BASE_TIME + 2 weeks + 2 days
         );
 
-        _transferOn(
+        _moveUnseen(
             vaultA,
             user1,
             sink,
@@ -2686,7 +2686,7 @@ contract WiseSovrenNodesCohortDisarmTest is DiamondTestHarness {
             BASE_TIME + 2 weeks + 2 days
         );
 
-        _transferOn(
+        _moveUnseen(
             vaultA,
             user1,
             sink,
@@ -2756,7 +2756,7 @@ contract WiseSovrenNodesCohortDisarmTest is DiamondTestHarness {
             BASE_TIME + 2 days
         );
 
-        _transferOn(
+        _moveUnseen(
             vaultA,
             user1,
             sink,
@@ -2829,7 +2829,7 @@ contract WiseSovrenNodesCohortDisarmTest is DiamondTestHarness {
             BASE_TIME + 2 weeks + 2 days
         );
 
-        _transferOn(
+        _moveUnseen(
             vaultA,
             user1,
             sink,
