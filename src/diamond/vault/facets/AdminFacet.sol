@@ -516,7 +516,15 @@ contract AdminFacet is FacetBase {
      * instant into the slot-93 disarm shard and clears the re-arm stamp
      * ({CohortDisarmSpanSet}), so the engine can zero-weight the span
      * once the arming call stamps its end; a disarm of a disarmed
-     * recorder and every arm call leave the shard untouched here.
+     * recorder and every arm call leave the shard untouched here. The
+     * disarm first resolves a sender the transfer hook still holds
+     * parked, while the recorder is armed: a park that survived into
+     * the span would be resolved at the re-arm against a balance the
+     * sender may have refilled in the span, and the stake that left
+     * would stay in its referrer's book. The resolve is best effort (a
+     * failing hook must never block the switch), except that a resolve
+     * which ran out of gas reverts the switch ({CohortDisarmOutOfGas}),
+     * so a low gas limit can never skip it.
      */
     function setCohortSyncEnabled(
         bool _enabled
@@ -527,6 +535,8 @@ contract AdminFacet is FacetBase {
         nonReentrant
     {
         if (_enabled == false && cohortSyncEnabled == true) {
+
+            _resolveParkedSenderBeforeDisarm();
 
             cohortDisarmedAt = uint64(block.timestamp);
 
@@ -540,6 +550,31 @@ contract AdminFacet is FacetBase {
 
         _setCohortSyncEnabled(
             _enabled
+        );
+    }
+
+    function _resolveParkedSenderBeforeDisarm()
+        internal
+    {
+        hookExecuting = true;
+
+        uint256 gasForwarded = gasleft();
+
+        (
+            bool success,
+        ) = transferHookFacet.delegatecall(
+            abi.encodeWithSelector(
+                COHORT_SYNC_SELECTOR,
+                ZERO_ADDRESS
+            )
+        );
+
+        hookExecuting = false;
+
+        require(
+            success == true
+                || gasleft() > gasForwarded / 64,
+            CohortDisarmOutOfGas()
         );
     }
 
