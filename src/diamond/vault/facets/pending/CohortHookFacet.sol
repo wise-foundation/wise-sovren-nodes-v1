@@ -8,8 +8,13 @@ import {CohortRecorderBase} from "./CohortRecorderBase.sol";
  * @dev CohortHookFacet: the transfer hook slice of the cohort engine,
  * installed as `transferHookFacet` in place of GraceFreezeHookFacet. The
  * grace freeze check runs first and keeps its revert; everything after it
- * is the revert-free recorder, and with `cohortSyncEnabled` false the
- * facet behaves exactly like the grace freeze hook. The `applyCohort*`
+ * is the revert-free recorder, and on a vault that was never armed the
+ * facet behaves exactly like the grace freeze hook. Inside a disarm span
+ * (a recorder switched off after it was armed) the disarmed recorder
+ * cannot park a sender, so a share move reverts `CohortSyncDisabled`
+ * unless the shares leave the vault's own queue escrow: a stake that left
+ * unseen would stay in its referrer's book after the re-arm. A queue
+ * leave, reduce or fill stays open in the span. The `applyCohort*`
  * entrypoints are the targets of the helper chain stubs under the
  * transient `hookExecuting` bracket, and each drains a parked sender
  * first. The two move entrypoints forward by selector to the routed
@@ -46,6 +51,13 @@ contract CohortHookFacet is CohortRecorderBase {
         }
 
         if (cohortSyncEnabled == false) {
+
+            require(
+                cohortDisarmedAt == 0
+                    || _from == address(this),
+                CohortSyncDisabled()
+            );
+
             return;
         }
 
