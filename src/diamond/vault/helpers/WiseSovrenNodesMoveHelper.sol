@@ -45,6 +45,11 @@ import {IPeerVault} from "../interfaces/IPeerVault.sol";
  * is always called with `msg.sender` and carries no recipient
  * parameter. Every attribution failure degrades soft (anomaly event,
  * move unaffected); both stubs are inert until `cohortSyncEnabled`.
+ * Inside a disarm span (a recorder switched off after it was armed)
+ * the exit reverts `CohortSyncDisabled`: the inert stubs could not take
+ * the moved stake out of its referrer's book. The arrival reverts the
+ * same way, so a move from an armed peer into a vault inside a span
+ * fails whole and the book the source staged is not dropped.
  * Decimal scaling factors are computed once per move via
  * `_peerScaleFactors` and shared by the amount scaling and the
  * carry's per-component scaling.
@@ -138,6 +143,12 @@ abstract contract WiseSovrenNodesMoveHelper is WiseSovrenNodesBufferHelper {
         internal
         returns (uint256 dstAmount)
     {
+        require(
+            cohortSyncEnabled == true
+                || cohortDisarmedAt == 0,
+            CohortSyncDisabled()
+        );
+
         require(
             _amount > 0,
             InvalidValue()
@@ -250,6 +261,12 @@ abstract contract WiseSovrenNodesMoveHelper is WiseSovrenNodesBufferHelper {
         require(
             peerVault[msg.sender] == true,
             NotPeerVault()
+        );
+
+        require(
+            cohortSyncEnabled == true
+                || cohortDisarmedAt == 0,
+            CohortSyncDisabled()
         );
 
         require(

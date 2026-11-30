@@ -8290,11 +8290,9 @@ contract WiseSovrenNodesCohortFlushTest is DiamondTestHarness, HubDiamondHarness
             BASE_TIME + 2 weeks + 2 days
         );
 
-        vm.prank(
-            refD
-        );
-
-        rdiamond.transfer(
+        _moveUnseen(
+            rdiamond,
+            refD,
             user2,
             12_000 * 1e6
         );
@@ -8355,11 +8353,9 @@ contract WiseSovrenNodesCohortFlushTest is DiamondTestHarness, HubDiamondHarness
             BASE_TIME + 1 weeks + 1 days
         );
 
-        vm.prank(
-            refD
-        );
-
-        rdiamond.transfer(
+        _moveUnseen(
+            rdiamond,
+            refD,
             user2,
             12_000 * 1e6
         );
@@ -8435,11 +8431,9 @@ contract WiseSovrenNodesCohortFlushTest is DiamondTestHarness, HubDiamondHarness
             BASE_TIME + 2 weeks + 2 days
         );
 
-        vm.prank(
-            user1
-        );
-
-        diamond.transfer(
+        _moveUnseen(
+            diamond,
+            user1,
             user2,
             10_000 * 1e6
         );
@@ -9741,11 +9735,9 @@ contract WiseSovrenNodesCohortFlushTest is DiamondTestHarness, HubDiamondHarness
             BASE_TIME + 1 weeks + 2 days
         );
 
-        vm.prank(
-            refA
-        );
-
-        diamond.transfer(
+        _moveUnseen(
+            diamond,
+            refA,
             stranger,
             100_000 * 1e6
         );
@@ -9935,11 +9927,9 @@ contract WiseSovrenNodesCohortFlushTest is DiamondTestHarness, HubDiamondHarness
             BASE_TIME + 1 weeks + 2 days
         );
 
-        vm.prank(
-            refA
-        );
-
-        diamond.transfer(
+        _moveUnseen(
+            diamond,
+            refA,
             stranger,
             100_000 * 1e6
         );

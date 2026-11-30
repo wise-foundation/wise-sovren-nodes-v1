@@ -730,7 +730,8 @@ contract WiseSovrenNodesCohortDivestTest is DiamondTestHarness {
             false
         );
 
-        _transferAs(
+        _moveUnseen(
+            diamond,
             referee,
             sink,
             10_000 * ONE
@@ -2098,7 +2099,8 @@ contract WiseSovrenNodesCohortDivestTest is DiamondTestHarness {
             stagedAt + 1 hours
         );
 
-        _transferAs(
+        _moveUnseen(
+            diamond,
             second,
             sink,
             1_000 * ONE
@@ -2207,7 +2209,8 @@ contract WiseSovrenNodesCohortDivestTest is DiamondTestHarness {
             stagedAt + 1 hours
         );
 
-        _transferAs(
+        _moveUnseen(
+            diamond,
             second,
             sink,
             1_000 * ONE
