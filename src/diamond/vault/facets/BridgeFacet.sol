@@ -22,7 +22,10 @@ import {FacetBase} from "./FacetBase.sol";
  *
  * `ccipReceive` deliberately omits `whenNotPaused`: pausing halts new
  * deposits, but shares already burned on a source chain must always
- * be mintable here so cross-chain funds are never stranded.
+ * be mintable here so cross-chain funds are never stranded. The one
+ * arrival that waits is a message that carries a valid book into a
+ * disarm span: it reverts `CohortSyncDisabled` and the router can
+ * deliver it again once the recorder is armed.
  *
  * Referral attribution: while the cohort recorder is armed, bridging
  * is a system relocation — the source builds the `referralData`
